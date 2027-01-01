@@ -1,13 +1,13 @@
 # AGENTS.md — opencode-auto-background
 
-OpenCode V2 server plugin. Single entrypoint: `server.js` (`export default { id: "auto-background", async setup(ctx) }`), loaded via `package.json` `exports["./server"]`. No dependencies, no build step, no tests, no lint/CI config.
+OpenCode V2 plugin pair: `server.js` (`export default { id: "auto-background", async setup(ctx) }`) via `package.json` `exports["./server"]`, and `tui.js` via `exports["./tui"]`. Shared RPC schema lives in `rpc.js`. No dependencies, no build step, no tests, no lint/CI config.
 
 ## Commands
 
 ```sh
 node --check server.js                         # syntax check
 bun build server.js --target=bun --outfile=/data/data/com.termux/files/usr/tmp/opencode/autobg-check.js
-cp server.js package.json ~/.config/opencode/plugins/opencode-auto-background/  # install active copy
+cp server.js tui.js rpc.js package.json ~/.config/opencode/plugins/opencode-auto-background/  # install active copy
 tail -20 /data/data/com.termux/files/usr/tmp/opencode/auto-background.log       # plugin decisions
 ```
 
@@ -17,7 +17,7 @@ Config watcher reloads the installed plugin on save; force reload with `POST /ap
 
 - `execute.before` arms a `delayMs` timer for watched tools (`tools`, default `["shell","bash"]`); `execute.after` cancels it. Pending map key is `sessionID:messageID:id` — do NOT include `tool`; another hook can rename `event.tool` between before/after.
 - `POST /api/session/{sessionID}/background` does the actual backgrounding. Plugin `ctx` has no `session.background` in OpenCode 2.7.0, so HTTP is required. Auth is HTTP Basic `opencode:<password>` (Bearer fails).
-- `/autobg` registered via `ctx.command.transform((editor) => editor.add({ name: "autobg", description, execute: async ({ sessionID, prompt }) => ... }))`; command names have no leading slash and args arrive in `prompt.text`. `/autobg` shows status, `/autobg on|off` toggles. Executor return value is ignored; only throws surface in TUI. Feedback uses `ctx.session.synthetic({ sessionID, text, resume: false })` with no `description` so the transcript shows `text` instead of a label (`resume:false` avoids waking the model; text still enters model context on next run).
+- `/autobg` is a TUI keymap slash command in `tui.js`; it calls the server RPC (`setEnabled` in `rpc.js`) and shows feedback with `ctx.ui.toast.show`, not `ctx.session.synthetic`. The TUI retries briefly while the server RPC is still loading. The server registers RPC before other awaits so early TUI calls succeed. `/autobg` shows status, `/autobg on|off` toggles.
 - Toggle state: `ctx.storage.get/set("enabled", boolean)` — durable SQLite KV (`~/.local/share/opencode/opencode.db`, table `kv`), prefixed by plugin id, shared globally across locations/sessions, survives reload/restarts. Absent key means enabled (`!== false`). Off clears pending timers.
 - `setup` returns a cleanup function clearing timers.
 
@@ -29,10 +29,10 @@ Config watcher reloads the installed plugin on save; force reload with `POST /ap
 
 ## Testing without a suite
 
-Use a temp session via HTTP API (`POST /api/session`, `POST /api/session/{id}/command` with `{"name":"autobg","text":"on|off|"}`, delete after). Check persistence in `kv` with key `plugin:` + hex UTF-16 code units of `auto-background` + `:enabled`, and check `/api/session/{id}/inbox` for the synthetic status text. End-to-end: run `sleep 3` through shell tool → log should show `still running after 1500ms -> backgrounded`.
+RPC handlers and the TUI command can be exercised with a fake `ctx` (storage, rpc.register, keymap.layer, ui.toast.show). Check toggle persistence in `kv` with key `plugin:` + hex UTF-16 code units of `auto-background` + `:enabled`. End-to-end: run `sleep 3` through shell tool → log should show `still running after 1500ms -> backgrounded`; `/autobg` should show a TUI toast.
 
 ## Gotchas
 
 - Log path is Termux-hardcoded (`/data/data/com.termux/files/usr/tmp/opencode/auto-background.log`, override `OPENCODE_AUTO_BG_LOG`, silence `OPENCODE_AUTO_BG_QUIET=1`); rotates at 256 KB.
 - Editing plugin `options` in `opencode.json` does not re-run `setup`; reload the plugin.
-- Keep installed copy and project `server.js` in sync (`diff -q`).
+- Keep installed copy and project `server.js`, `tui.js`, `rpc.js` in sync (`diff -q`).

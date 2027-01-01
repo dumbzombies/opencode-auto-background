@@ -28,6 +28,7 @@
 import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
+import { rpcDefinition, SERVER_ID } from "./rpc.js"
 
 const DEFAULT_TOOLS = ["shell", "bash"]
 // A tool still running after this long is backgrounded. 1500ms lets quick
@@ -95,7 +96,7 @@ function resolveService(override) {
 }
 
 export default {
-  id: "auto-background",
+  id: SERVER_ID,
 
   async setup(ctx) {
     const options = ctx.options ?? {}
@@ -117,6 +118,29 @@ export default {
       for (const entry of pending.values()) clearTimeout(entry.timer)
       pending.clear()
     }
+
+    const status = async () => {
+      const enabled = (await ctx.storage.get("enabled")) !== false
+      return { status: "status", enabled, message: `Auto background: ${enabled ? "on" : "off"}` }
+    }
+
+    // Register RPC first so the TUI slash command can reach the server as soon
+    // as it loads. Toasts live in the TUI plugin; the server only owns state.
+    await ctx.rpc.register(rpcDefinition, {
+      getStatus: status,
+      setEnabled: async (input) => {
+        const arg = typeof input?.arg === "string" ? input.arg.trim().toLowerCase() : ""
+        if (arg === "") return status()
+        if (arg !== "on" && arg !== "off") {
+          const enabled = (await ctx.storage.get("enabled")) !== false
+          return { status: "invalid", enabled, message: "Usage: /autobg [on|off]" }
+        }
+        const enabled = arg === "on"
+        await ctx.storage.set("enabled", enabled)
+        if (!enabled) clearTimers()
+        return { status: "ok", enabled, message: `Auto background toggled ${enabled ? "on" : "off"}` }
+      },
+    })
 
     const background = async (sessionID) => {
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -205,30 +229,6 @@ export default {
       clearTimeout(entry.timer)
       pending.delete(key)
       log(`${entry.tool}: finished within ${delayMs}ms, not backgrounded`)
-    })
-
-    await ctx.command.transform((editor) => {
-      editor.add({
-        name: "autobg",
-        description: "Auto background toggle [on|off]",
-        execute: async ({ sessionID, prompt }) => {
-          const arg = (prompt?.text ?? "").trim().toLowerCase()
-          if (arg !== "" && arg !== "on" && arg !== "off") {
-            throw new Error("Usage: /autobg [on|off]")
-          }
-          const current = (await ctx.storage.get("enabled")) !== false
-          const next = arg === "" ? current : arg === "on"
-          if (arg !== "") {
-            await ctx.storage.set("enabled", next)
-            if (next === false) clearTimers()
-          }
-          await ctx.session.synthetic({
-            sessionID,
-            text: arg === "" ? `Auto background: ${next ? "on" : "off"}` : `Auto background toggled ${next ? "on" : "off"}`,
-            resume: false,
-          })
-        },
-      })
     })
 
     return () => {

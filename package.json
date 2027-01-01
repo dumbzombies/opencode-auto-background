@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
-    "./server": "./server.js"
+    "./server": "./server.js",
+    "./tui": "./tui.js"
   }
 }
