@@ -210,7 +210,7 @@ export default {
     await ctx.command.transform((editor) => {
       editor.add({
         name: "autobg",
-        description: "Toggle automatic backgrounding of long-running tools",
+        description: "Auto background toggle [on|off]",
         execute: async ({ sessionID }) => {
           const current = (await ctx.storage.get("enabled")) !== false
           const next = !current
