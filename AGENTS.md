@@ -17,7 +17,7 @@ Config watcher reloads the installed plugin on save; force reload with `POST /ap
 
 - `execute.before` arms a `delayMs` timer for watched tools (`tools`, default `["shell","bash"]`); `execute.after` cancels it. Pending map key is `sessionID:messageID:id` — do NOT include `tool`; another hook can rename `event.tool` between before/after.
 - `POST /api/session/{sessionID}/background` does the actual backgrounding. Plugin `ctx` has no `session.background` in OpenCode 2.7.0, so HTTP is required. Auth is HTTP Basic `opencode:<password>` (Bearer fails).
-- `/autobg` registered via `ctx.command.transform((editor) => editor.add({ name: "autobg", description, execute: async ({ sessionID }) => ... }))`; command names have no leading slash. Executor return value is ignored; only throws surface in TUI. Feedback uses `ctx.session.synthetic({ sessionID, text, description, resume: false })` (`resume:false` avoids waking the model; text still enters model context on next run).
+- `/autobg` registered via `ctx.command.transform((editor) => editor.add({ name: "autobg", description, execute: async ({ sessionID, prompt }) => ... }))`; command names have no leading slash and args arrive in `prompt.text`. `/autobg` shows status, `/autobg on|off` toggles. Executor return value is ignored; only throws surface in TUI. Feedback uses `ctx.session.synthetic({ sessionID, text, resume: false })` with no `description` so the transcript shows `text` instead of a label (`resume:false` avoids waking the model; text still enters model context on next run).
 - Toggle state: `ctx.storage.get/set("enabled", boolean)` — durable SQLite KV (`~/.local/share/opencode/opencode.db`, table `kv`), prefixed by plugin id, shared globally across locations/sessions, survives reload/restarts. Absent key means enabled (`!== false`). Off clears pending timers.
 - `setup` returns a cleanup function clearing timers.
 
@@ -29,7 +29,7 @@ Config watcher reloads the installed plugin on save; force reload with `POST /ap
 
 ## Testing without a suite
 
-Use a temp session via HTTP API (`POST /api/session`, `POST /api/session/{id}/command` with `{"name":"autobg","text":""}`, delete after). Check persistence in `kv` with key `plugin:` + hex UTF-16 code units of `auto-background` + `:enabled`. End-to-end: run `sleep 3` through shell tool → log should show `still running after 1500ms -> backgrounded`.
+Use a temp session via HTTP API (`POST /api/session`, `POST /api/session/{id}/command` with `{"name":"autobg","text":"on|off|"}`, delete after). Check persistence in `kv` with key `plugin:` + hex UTF-16 code units of `auto-background` + `:enabled`, and check `/api/session/{id}/inbox` for the synthetic status text. End-to-end: run `sleep 3` through shell tool → log should show `still running after 1500ms -> backgrounded`.
 
 ## Gotchas
 

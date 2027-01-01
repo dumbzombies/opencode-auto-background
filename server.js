@@ -211,15 +211,20 @@ export default {
       editor.add({
         name: "autobg",
         description: "Auto background toggle [on|off]",
-        execute: async ({ sessionID }) => {
+        execute: async ({ sessionID, prompt }) => {
+          const arg = (prompt?.text ?? "").trim().toLowerCase()
+          if (arg !== "" && arg !== "on" && arg !== "off") {
+            throw new Error("Usage: /autobg [on|off]")
+          }
           const current = (await ctx.storage.get("enabled")) !== false
-          const next = !current
-          await ctx.storage.set("enabled", next)
-          if (next === false) clearTimers()
+          const next = arg === "" ? current : arg === "on"
+          if (arg !== "") {
+            await ctx.storage.set("enabled", next)
+            if (next === false) clearTimers()
+          }
           await ctx.session.synthetic({
             sessionID,
-            text: `Auto-background: ${next ? "on" : "off"}`,
-            description: "autobg",
+            text: arg === "" ? `Auto background: ${next ? "on" : "off"}` : `Auto background toggled ${next ? "on" : "off"}`,
             resume: false,
           })
         },

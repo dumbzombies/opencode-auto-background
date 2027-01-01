@@ -33,7 +33,7 @@ The plugin reads the live service URL and password from `~/.local/state/opencode
 
 ## Toggle
 
-Use `/autobg` in a session to toggle automatic backgrounding on or off. State persists across sessions and service restarts via plugin storage (`enabled`, default on).
+Use `/autobg` to show the current status, `/autobg on` to enable, or `/autobg off` to disable automatic backgrounding. State persists across sessions and service restarts via plugin storage (`enabled`, default on).
 
 ## Logging
 
